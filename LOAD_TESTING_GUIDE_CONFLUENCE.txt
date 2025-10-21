@@ -1,0 +1,734 @@
+h1. Ollama Load Testing & Configuration Guide
+
+{info}
+This guide shows you how to use the Ollama Load Testing tool to measure server performance, test parallel request handling, and verify your Ollama configuration.
+{info}
+
+----
+
+h2. What Does This Tool Do?
+
+This load testing application helps you:
+* ⚡ *Measure Time To First Token (TTFT)* - How fast your server responds to requests
+* 🔄 *Test parallel processing* - How many requests your server handles simultaneously
+* 📊 *Detect OLLAMA_NUM_PARALLEL* - Automatically estimate your server's parallelism setting
+* 🎯 *Choose different workload types* - Test with Q&A, conversational, technical, or creative prompts
+* 📈 *Benchmark performance* - Get detailed metrics on success rates, response times, and throughput
+
+{tip}
+*Why TTFT?* Time To First Token measures when you start seeing the response (like in a real chat), not when the entire response completes. This gives you realistic performance metrics that match actual user experience!
+{tip}
+
+----
+
+h2. Prerequisites
+
+h3. 1. Check Python Installation
+
+You need *Python 3.7 or higher*.
+
+*Check your version:*
+{code:bash}
+python --version
+{code}
+
+*Don't have Python?*
+* Windows: Download from [python.org|https://www.python.org/downloads/]
+* Linux: {{sudo apt install python3 python3-pip}}
+* Mac: {{brew install python3}}
+
+h3. 2. Verify Ollama is Running
+
+{code:bash}
+curl http://localhost:11434/api/version
+{code}
+
+*Expected response:*
+{code:json}
+{"version":"0.1.17"}
+{code}
+
+{warning}
+If you get an error, [download Ollama|https://ollama.ai] or start it with {{ollama serve}}
+{warning}
+
+h3. 3. Install at Least One Model
+
+{code:bash}
+# Check what you have
+ollama list
+
+# Install a model if needed
+ollama pull llama2
+{code}
+
+h3. 4. Configure OLLAMA_NUM_PARALLEL (IMPORTANT!)
+
+{panel:title=⚠️ CRITICAL CONFIGURATION|borderStyle=solid|borderColor=#ff0000|bgColor=#fff0f0}
+Before load testing, you *MUST* set {{OLLAMA_NUM_PARALLEL}} to match your test load. The default value of {{1}} will cause timeouts during parallel testing!
+
+*Why?* With {{OLLAMA_NUM_PARALLEL=1}}, Ollama processes only ONE request at a time. If you send 10 parallel requests, 9 will wait in queue and likely timeout.
+{panel}
+
+h4. How to Set OLLAMA_NUM_PARALLEL
+
+*Windows (PowerShell as Administrator):*
+
+{code:powershell}
+# Set the variable
+[System.Environment]::SetEnvironmentVariable('OLLAMA_NUM_PARALLEL', '10', 'Machine')
+
+# Restart Ollama
+taskkill /F /IM ollama.exe
+ollama serve
+{code}
+
+*Linux/Mac:*
+
+{code:bash}
+# Add to your profile
+echo 'export OLLAMA_NUM_PARALLEL=10' >> ~/.bashrc
+source ~/.bashrc
+
+# Restart Ollama
+pkill ollama
+ollama serve
+{code}
+
+h4. Recommended Values
+
+|| Your Hardware || Recommended Setting ||
+| RTX 3050 (6GB) | {{OLLAMA_NUM_PARALLEL=4}} |
+| RTX 3060 (8-12GB) | {{OLLAMA_NUM_PARALLEL=6}} |
+| RTX 4090 (24GB) | {{OLLAMA_NUM_PARALLEL=10-12}} |
+| CPU only (16GB+ RAM) | {{OLLAMA_NUM_PARALLEL=2-4}} |
+| Testing high concurrency | {{OLLAMA_NUM_PARALLEL=50}} |
+
+h4. Verify Configuration
+
+{code:bash}
+# Windows (PowerShell)
+[System.Environment]::GetEnvironmentVariable('OLLAMA_NUM_PARALLEL', 'Machine')
+
+# Linux/Mac
+echo $OLLAMA_NUM_PARALLEL
+{code}
+
+When Ollama starts, check the logs for:
+{code}
+OLLAMA_NUM_PARALLEL:10
+{code}
+
+----
+
+h2. Setup Instructions
+
+h3. Step 1: Navigate to Project Directory
+
+{code:bash}
+cd "C:\Users\chris\OneDrive\Documents\Cursor\Ollama Testing"
+{code}
+
+h3. Step 2: Install Dependencies
+
+{code:bash}
+pip install -r requirements.txt
+{code}
+
+*Expected output:*
+{code}
+Successfully installed requests-2.31.0
+{code}
+
+----
+
+h2. Running the Load Test (Interactive Mode)
+
+The easiest way to use the tool is *interactive mode* - the script will guide you through all the options.
+
+h3. Step 1: Start the Script
+
+{code:bash}
+python ollama_config_tester.py
+{code}
+
+h3. Step 2: Select a Model
+
+You'll see a list of available models:
+
+{code}
+======================================================================
+  Available Models
+======================================================================
+
+  1. mistral:latest
+  2. TinyLlama:latest
+  3. llama3:latest
+  4. phi3:mini
+
+======================================================================
+
+Select a model to test (1-4):
+{code}
+
+*Type the number* of the model you want to test and press Enter.
+
+h3. Step 3: Select a Test Prompt
+
+{panel:title=🆕 NEW FEATURE|borderStyle=solid|borderColor=#0052cc|bgColor=#e3fcef}
+You can now choose what type of workload to test!
+{panel}
+
+{code}
+======================================================================
+  Select Test Prompt
+======================================================================
+
+  1. What is 2+2?
+     (simple Q&A)
+
+  2. Hello, how are you?
+     (conversational)
+
+  3. Explain Python in one sentence.
+     (technical)
+
+  4. Write a brief haiku about fall
+     (creative)
+
+======================================================================
+
+Select a prompt to use (1-4):
+{code}
+
+*Choose based on your use case:*
+* *Option 1 (Simple Q&A)*: Fastest responses, good for baseline testing
+* *Option 2 (Conversational)*: Typical chat usage patterns
+* *Option 3 (Technical)*: Tests technical/coding workloads
+* *Option 4 (Creative)*: Longest responses, tests creative generation
+
+h3. Step 4: Configure Test Parameters
+
+*Total Requests:*
+{code}
+How many total test requests to send? (default: 5): 10
+{code}
+
+*Parallel Requests:*
+{code}
+How many requests in parallel? (1-10, default: 5): 5
+{code}
+
+This means: Send *10 total requests*, *5 at a time*, in *2 batches*.
+
+h3. Step 5: Watch the Test Run
+
+You'll see real-time output showing each request:
+
+{code}
+======================================================================
+  Testing Model: mistral:latest
+  Using Prompt: What is 2+2?
+======================================================================
+
+Testing Parallel Request Handling (OLLAMA_NUM_PARALLEL)
+============================================================
+Model: mistral:latest
+Total requests: 10
+Parallel at once: 5
+Measuring Time To First Token (TTFT) - simulating real user experience
+
+--- Batch 1/2 (5 requests) ---
+  ✓ Request 0: Started 14:30:15.234 → Ended 14:30:16.125 (0.89s TTFT)
+  ✓ Request 1: Started 14:30:15.237 → Ended 14:30:16.201 (0.96s TTFT)
+  ✓ Request 2: Started 14:30:15.239 → Ended 14:30:16.087 (0.85s TTFT)
+  ✓ Request 3: Started 14:30:15.241 → Ended 14:30:16.312 (1.07s TTFT)
+  ✓ Request 4: Started 14:30:15.243 → Ended 14:30:16.189 (0.95s TTFT)
+  Batch time: 1.07s
+
+--- Batch 2/2 (5 requests) ---
+  ✓ Request 5: Started 14:30:16.315 → Ended 14:30:17.201 (0.89s TTFT)
+  ✓ Request 6: Started 14:30:16.317 → Ended 14:30:17.289 (0.97s TTFT)
+  ✓ Request 7: Started 14:30:16.319 → Ended 14:30:17.156 (0.84s TTFT)
+  ✓ Request 8: Started 14:30:16.321 → Ended 14:30:17.378 (1.06s TTFT)
+  ✓ Request 9: Started 14:30:16.323 → Ended 14:30:17.245 (0.92s TTFT)
+  Batch time: 1.06s
+
+============================================================
+Overall Results:
+============================================================
+  Total time: 2.13s
+  Successful requests: 10/10
+  Average Time To First Token (TTFT): 0.94s
+  (Time from hitting enter to seeing first response)
+
+  Estimated parallelism: ~4.7
+  (If value is close to 5, requests ran in parallel)
+  (If value is close to 1, requests ran sequentially)
+{code}
+
+h3. Step 6: Review the Summary
+
+{code}
+======================================================================
+  Configuration Summary
+======================================================================
+
+  Tested Model: mistral:latest
+  Test Prompt: What is 2+2?
+  Total Requests: 10
+  Parallel at Once: 5
+
+  Server Configuration:
+  OLLAMA_NUM_PARALLEL (detected): ~5
+
+======================================================================
+{code}
+
+----
+
+h2. Running Tests via Command Line
+
+For automation or quick tests, you can specify everything on the command line:
+
+h3. Quick Examples
+
+*Full specification:*
+{code:bash}
+python ollama_config_tester.py --model mistral:latest --total 20 --parallel 10 --prompt "What is 2+2?"
+{code}
+
+*Quick stress test:*
+{code:bash}
+python ollama_config_tester.py --model phi3:mini --total 50 --parallel 20 --prompt "Hello, how are you?"
+{code}
+
+*Test different prompts:*
+{code:bash}
+# Simple Q&A
+python ollama_config_tester.py --model llama3:latest --total 10 --parallel 5 --prompt "What is 2+2?"
+
+# Conversational
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "Hello, how are you?"
+
+# Technical
+python ollama_config_tester.py --model phi3:mini --total 10 --parallel 5 --prompt "Explain Python in one sentence."
+
+# Creative
+python ollama_config_tester.py --model gemma:7b --total 10 --parallel 5 --prompt "Write a brief haiku about fall"
+{code}
+
+*Custom prompt:*
+{code:bash}
+python ollama_config_tester.py --model llama3:latest --total 10 --parallel 5 --prompt "Tell me a programming joke"
+{code}
+
+*Test remote server:*
+{code:bash}
+python ollama_config_tester.py --url http://192.168.1.100:11434 --model mistral:latest --total 10 --parallel 5
+{code}
+
+h3. Command-Line Options
+
+|| Option || Description || Example ||
+| {{--url}} | Ollama server URL | {{--url http://localhost:11434}} |
+| {{--model}} | Model to test | {{--model mistral:latest}} |
+| {{--prompt}} | Test prompt to use | {{--prompt "What is 2+2?"}} |
+| {{--total}} | Total number of requests | {{--total 20}} |
+| {{--parallel}} | Parallel requests at once | {{--parallel 10}} |
+| {{--expected-parallel}} | Expected OLLAMA_NUM_PARALLEL | {{--expected-parallel 10}} |
+
+----
+
+h2. Understanding Your Results
+
+h3. Key Metrics
+
+*1. Time To First Token (TTFT)*
+* How long until the server *starts* responding
+* Simulates real user experience
+* Lower is better (typically 0.5s - 2s)
+
+*2. Total Time*
+* How long all batches took to complete
+* Includes all parallel processing
+
+*3. Success Rate*
+* How many requests succeeded vs failed
+* Should be 100% for properly configured systems
+
+*4. Estimated Parallelism*
+* How many requests actually ran in parallel
+* Should be close to your {{--parallel}} value
+* If much lower, check OLLAMA_NUM_PARALLEL
+
+h3. Interpreting Timestamps
+
+Notice how requests start almost simultaneously:
+{code}
+Request 0: Started 14:30:15.234
+Request 1: Started 14:30:15.237  (only 3ms later!)
+Request 2: Started 14:30:15.239  (only 2ms later!)
+{code}
+
+This *proves* true parallel execution! If requests were sequential, they'd start seconds apart.
+
+h3. Reading the Estimated Parallelism
+
+|| Estimated Value || What It Means || Action ||
+| ~4.8 out of 5 | Excellent! Near-perfect parallelism | ✅ System configured correctly |
+| ~2.5 out of 5 | Partial parallelism | ⚠️ Check OLLAMA_NUM_PARALLEL, increase it |
+| ~1.0 out of 5 | Sequential processing | ❌ OLLAMA_NUM_PARALLEL likely = 1, must fix! |
+
+h3. JSON Output
+
+At the end, you'll get a complete JSON report:
+
+{code:json}
+{
+  "version": "0.1.17",
+  "available_models": ["mistral:latest", "llama3:latest"],
+  "tested_model": "mistral:latest",
+  "test_prompt": "What is 2+2?",
+  "parallel_test": {
+    "total_time": 2.13,
+    "avg_request_time": 0.94,
+    "successful_requests": 10,
+    "total_requests": 10,
+    "parallel_at_once": 5,
+    "num_batches": 2,
+    "estimated_parallel": 4.7
+  },
+  "test_config": {
+    "total": 10,
+    "parallel": 5,
+    "expected_server_parallel": null
+  }
+}
+{code}
+
+{tip}
+*Pro Tip:* Save this JSON for record-keeping or automated analysis!
+{tip}
+
+----
+
+h2. Use Cases & Scenarios
+
+h3. Scenario 1: Initial Server Setup
+
+*Goal:* Verify your new Ollama server is configured correctly.
+
+{code:bash}
+python ollama_config_tester.py --model llama3:latest --total 10 --parallel 5 --prompt "What is 2+2?"
+{code}
+
+*Look for:*
+* ✅ 100% success rate
+* ✅ Estimated parallelism close to 5
+* ✅ TTFT under 2 seconds
+
+h3. Scenario 2: Capacity Planning
+
+*Goal:* Find the maximum parallel load your server can handle.
+
+{code:bash}
+# Test increasing loads
+python ollama_config_tester.py --model mistral:latest --total 20 --parallel 10
+python ollama_config_tester.py --model mistral:latest --total 50 --parallel 25
+python ollama_config_tester.py --model mistral:latest --total 100 --parallel 50
+{code}
+
+*Watch for:*
+* When success rate drops below 100%
+* When TTFT increases significantly
+* When timeouts start occurring
+
+h3. Scenario 3: Model Comparison
+
+*Goal:* Compare performance across different models.
+
+{code:bash}
+# Test each model with same workload
+python ollama_config_tester.py --model llama3:latest --total 20 --parallel 10 --prompt "What is 2+2?"
+python ollama_config_tester.py --model mistral:latest --total 20 --parallel 10 --prompt "What is 2+2?"
+python ollama_config_tester.py --model phi3:mini --total 20 --parallel 10 --prompt "What is 2+2?"
+{code}
+
+*Compare:*
+* Average TTFT per model
+* Which handles parallelism best
+* Resource usage patterns
+
+h3. Scenario 4: Workload Type Testing
+
+*Goal:* Test different types of prompts to understand performance variations.
+
+{code:bash}
+# Simple Q&A (fastest)
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "What is 2+2?"
+
+# Conversational (typical)
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "Hello, how are you?"
+
+# Technical (complex)
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "Explain Python in one sentence."
+
+# Creative (longest)
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "Write a brief haiku about fall"
+{code}
+
+h3. Scenario 5: Production Validation
+
+*Goal:* Verify production settings before going live.
+
+{code:bash}
+# Simulate expected production load
+python ollama_config_tester.py --model your-production-model:latest --total 100 --parallel 20 --prompt "Your typical user query" --expected-parallel 20
+{code}
+
+*Ensure:*
+* 100% success rate under expected load
+* TTFT meets SLA requirements
+* Detected parallelism matches configuration
+
+----
+
+h2. Troubleshooting
+
+h3. Problem: Requests Timing Out
+
+*Symptoms:*
+{code}
+✗ Request 5: 30.02s (timeout)
+✗ Request 6: 30.01s (timeout)
+{code}
+
+*Solution:*
+# Increase {{OLLAMA_NUM_PARALLEL}} to match or exceed your {{--parallel}} value
+# Restart Ollama after changing the environment variable
+# Reduce {{--parallel}} to match your hardware capabilities
+
+h3. Problem: Low Estimated Parallelism
+
+*Symptoms:*
+{code}
+Estimated parallelism: ~1.2
+(Expected close to 5)
+{code}
+
+*Root Cause:* {{OLLAMA_NUM_PARALLEL}} is too low (likely still set to 1)
+
+*Solution:*
+{code:bash}
+# Windows (PowerShell as Admin)
+[System.Environment]::SetEnvironmentVariable('OLLAMA_NUM_PARALLEL', '10', 'Machine')
+taskkill /F /IM ollama.exe
+ollama serve
+
+# Linux/Mac
+export OLLAMA_NUM_PARALLEL=10
+echo 'export OLLAMA_NUM_PARALLEL=10' >> ~/.bashrc
+pkill ollama
+ollama serve
+{code}
+
+h3. Problem: "Failed to connect to Ollama server"
+
+*Solution:*
+{code:bash}
+# Check if Ollama is running
+curl http://localhost:11434/api/version
+
+# Start Ollama if needed
+ollama serve
+{code}
+
+h3. Problem: "No models available for testing"
+
+*Solution:*
+{code:bash}
+# Install a model
+ollama pull llama2
+
+# Verify installation
+ollama list
+{code}
+
+h3. Problem: Inconsistent Results
+
+*Possible Causes:*
+* Server under load from other processes
+* Model being swapped in/out of memory
+* Network latency (for remote testing)
+
+*Solution:*
+* Close other applications using Ollama
+* Run tests multiple times and average results
+* Use models of similar size for consistent comparisons
+
+h3. Problem: All Requests Sequential Despite High OLLAMA_NUM_PARALLEL
+
+*Check:*
+# Did you restart Ollama after changing the variable?
+# Is the variable set at system/machine level (not just user level)?
+# Check Ollama startup logs to confirm the setting
+
+{code:bash}
+# Verify the setting took effect
+# Windows (PowerShell)
+[System.Environment]::GetEnvironmentVariable('OLLAMA_NUM_PARALLEL', 'Machine')
+
+# Linux/Mac
+echo $OLLAMA_NUM_PARALLEL
+{code}
+
+----
+
+h2. Best Practices
+
+h3. Before Testing
+
+* ✅ Set {{OLLAMA_NUM_PARALLEL}} appropriately
+* ✅ Restart Ollama after configuration changes
+* ✅ Close other applications to isolate performance
+* ✅ Verify model is already downloaded ({{ollama list}})
+
+h3. During Testing
+
+* ✅ Start with small loads (5-10 requests) and increase gradually
+* ✅ Test one variable at a time (model, prompt type, or parallelism)
+* ✅ Run each test 2-3 times to verify consistency
+* ✅ Monitor system resources (GPU memory, CPU, RAM)
+
+h3. Interpreting Results
+
+* ✅ Compare TTFT across different configurations
+* ✅ Look for 100% success rates
+* ✅ Verify estimated parallelism matches expectations
+* ✅ Save JSON output for historical comparison
+
+h3. Production Deployment
+
+* ✅ Test with realistic production prompts
+* ✅ Load test with 2-3x expected peak traffic
+* ✅ Set {{OLLAMA_NUM_PARALLEL}} to balance throughput and resource usage
+* ✅ Establish baseline metrics for monitoring
+
+----
+
+h2. Quick Reference
+
+h3. Common Commands
+
+{code:bash}
+# Interactive mode (easiest)
+python ollama_config_tester.py
+
+# Quick test with defaults
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5
+
+# Full command-line control
+python ollama_config_tester.py --model llama3:latest --total 20 --parallel 10 --prompt "What is 2+2?"
+
+# Stress test
+python ollama_config_tester.py --model phi3:mini --total 100 --parallel 50 --prompt "Hello, how are you?"
+
+# Remote server test
+python ollama_config_tester.py --url http://192.168.1.100:11434 --model mistral:latest
+
+# Get help
+python ollama_config_tester.py --help
+{code}
+
+h3. Configuration Checklist
+
+{code}
+□ Python 3.7+ installed
+□ Ollama running (curl http://localhost:11434/api/version)
+□ At least one model installed (ollama list)
+□ OLLAMA_NUM_PARALLEL configured and verified
+□ Ollama restarted after configuration change
+□ Dependencies installed (pip install -r requirements.txt)
+{code}
+
+h3. Typical TTFT Ranges
+
+|| Model Size || Expected TTFT || Notes ||
+| Small (1-3B) | 0.3s - 1.0s | Very fast, good for testing |
+| Medium (7-13B) | 0.8s - 2.0s | Balanced performance |
+| Large (30B+) | 2.0s - 5.0s | Slower but higher quality |
+
+----
+
+h2. Advanced Tips
+
+h3. Batch Testing Multiple Configurations
+
+Create a shell script to test multiple scenarios:
+
+{code:bash}
+#!/bin/bash
+# test_all.sh
+
+echo "Testing Simple Q&A..."
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "What is 2+2?" > results_qa.json
+
+echo "Testing Conversational..."
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "Hello, how are you?" > results_conv.json
+
+echo "Testing Technical..."
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "Explain Python in one sentence." > results_tech.json
+
+echo "Testing Creative..."
+python ollama_config_tester.py --model mistral:latest --total 10 --parallel 5 --prompt "Write a brief haiku about fall" > results_creative.json
+
+echo "All tests complete!"
+{code}
+
+h3. Performance Baseline Script
+
+{code:bash}
+# Create a performance baseline
+python ollama_config_tester.py --model your-model:latest --total 50 --parallel 10 --prompt "What is 2+2?" > baseline_$(date +%Y%m%d).json
+{code}
+
+h3. CI/CD Integration
+
+Add to your deployment pipeline:
+
+{code:yaml}
+# Example GitHub Actions
+- name: Test Ollama Performance
+  run: |
+    python ollama_config_tester.py --model production-model:latest --total 20 --parallel 10 --expected-parallel 10
+    if [ $? -ne 0 ]; then
+      echo "Performance test failed!"
+      exit 1
+    fi
+{code}
+
+----
+
+h2. Additional Resources
+
+* *Tool Documentation:* See {{README.md}} for complete feature list
+* *Prompt Selection Guide:* See {{PROMPT_SELECTION_FEATURE.md}}
+* *Connection Issues:* See {{CONNECTION_LEAK_FIX.md}}
+* *Ollama Docs:* [ollama.ai/docs|https://ollama.ai]
+
+----
+
+{panel:title=💡 Pro Tips|borderStyle=solid|borderColor=#0052cc}
+* *Start small*: Begin with {{--total 5 --parallel 2}} to verify setup
+* *Match hardware*: Set {{OLLAMA_NUM_PARALLEL}} based on your GPU VRAM
+* *Test realistic prompts*: Use prompts similar to your production workload
+* *Monitor resources*: Watch GPU memory and CPU usage during tests
+* *Save results*: Keep JSON output for trend analysis over time
+{panel}
+
+----
+
+_Last Updated: October 2024_
+_Tool Version: 2.0 (with Prompt Selection)_
+

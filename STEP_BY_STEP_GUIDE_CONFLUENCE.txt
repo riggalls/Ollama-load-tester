@@ -1,0 +1,1129 @@
+h1. Step-by-Step Guide to Running the Ollama Configuration Test Harness
+
+This guide will walk you through everything you need to know to run the Ollama Configuration Test Harness, from setup to understanding your results.
+
+h2. 🎯 Realistic User Experience Testing
+
+*This test harness simulates real user behavior!* Instead of waiting for complete responses, it measures *Time To First Token (TTFT)* - the actual time from when you hit enter to when you start seeing the response. This makes tests:
+* ⚡ *Fast* - Under 1 second per request (not 3-5 seconds)
+* 🎯 *Accurate* - Measures what users actually experience
+* 💯 *Realistic* - Just like typing in the Ollama console
+
+----
+
+h2. Table of Contents
+
+# [Prerequisites|#prerequisites]
+# [Initial Setup|#initial-setup]
+# [⚠️ CRITICAL: Set OLLAMA_NUM_PARALLEL Before Testing|#critical-set-ollama-num-parallel-before-testing]
+# [Method 1: Quick Start (Recommended for First-Time Users)|#method-1-quick-start]
+# [Method 2: Running Tests Directly with Python|#method-2-running-tests-directly-with-python]
+# [Method 3: Configuration-Based Testing|#method-3-configuration-based-testing]
+# [Understanding Your Results|#understanding-your-results]
+# [Advanced Usage|#advanced-usage]
+# [Troubleshooting|#troubleshooting]
+
+----
+
+h2. Prerequisites
+
+Before you begin, ensure you have the following:
+
+h3. Step 1: Check Python Installation
+
+*Windows:*
+{code}
+python --version
+{code}
+
+*Linux/Mac:*
+{code}
+python3 --version
+{code}
+
+You need *Python 3.7 or higher*. If you don't have Python installed:
+* Windows: Download from [python.org|https://www.python.org/downloads/]
+* Linux: {{sudo apt install python3 python3-pip}}
+* Mac: {{brew install python3}}
+
+h3. Step 2: Verify Ollama is Running
+
+Check if Ollama is installed and running:
+
+*Windows:*
+{code}
+curl http://localhost:11434/api/version
+{code}
+
+*Linux/Mac:*
+{code}
+curl http://localhost:11434/api/version
+{code}
+
+*Expected Response:*
+{code:json}
+{"version":"0.1.17"}
+{code}
+
+If you get an error:
+* *Ollama not installed?* Download from [ollama.ai|https://ollama.ai]
+* *Ollama not running?* Start it:
+** Windows: Start Ollama from the Start menu
+** Linux/Mac: Run {{ollama serve}} in a terminal
+
+h3. Step 3: Install at Least One Model
+
+You need at least one Ollama model installed. Check what you have:
+
+{code}
+ollama list
+{code}
+
+If you have no models, install one:
+
+{code}
+ollama pull llama2
+{code}
+
+*For full testing* (recommended), install at least 2 models:
+
+{code}
+ollama pull llama2
+ollama pull mistral
+{code}
+
+h3. Step 4: Configure Ollama for Concurrent Testing (IMPORTANT!)
+
+⚠️ *CRITICAL:* Before running high-concurrency tests, you *MUST* configure {{OLLAMA_NUM_PARALLEL}}. The default value is {{1}}, which processes only one request at a time and will cause timeout issues when testing with many parallel requests.
+
+h4. Why This Matters
+
+* *Default ({{OLLAMA_NUM_PARALLEL=1}})*: Only 1 request processes at a time
+** Running 100 parallel requests will queue them sequentially
+** Most requests will timeout waiting in queue (30 second timeout)
+** *This is what caused your Batch 5 failures!*
+
+* *Recommended ({{OLLAMA_NUM_PARALLEL=4}})*: 4 requests process simultaneously
+** Efficiently handles concurrent load
+** Dramatically reduces wait times
+** Makes full use of your GPU resources
+
+h4. How to Configure
+
+*Windows (PowerShell as Administrator):*
+
+# Right-click Start menu → *Windows PowerShell (Admin)*
+# Run this command:
+
+{code:powershell}
+[System.Environment]::SetEnvironmentVariable('OLLAMA_NUM_PARALLEL', '4', 'Machine')
+{code}
+
+3. Restart Ollama for changes to take effect:
+
+{code}
+taskkill /F /IM ollama.exe
+{code}
+
+Then start Ollama again from the Start menu, or run:
+
+{code}
+ollama serve
+{code}
+
+*Linux/Mac:*
+
+Add this to your shell profile ({{~/.bashrc}}, {{~/.zshrc}}, or {{~/.profile}}):
+
+{code}
+export OLLAMA_NUM_PARALLEL=4
+{code}
+
+Then reload your shell:
+
+{code}
+source ~/.bashrc  # or ~/.zshrc or ~/.profile
+{code}
+
+Restart Ollama:
+
+{code}
+pkill ollama
+ollama serve
+{code}
+
+h4. Recommended Values by Hardware
+
+* *RTX 3050 6GB* (your hardware): {{OLLAMA_NUM_PARALLEL=4}}
+* *RTX 3060 8-12GB*: {{OLLAMA_NUM_PARALLEL=6}}
+* *RTX 4090 24GB*: {{OLLAMA_NUM_PARALLEL=8-12}}
+* *CPU only (16GB+ RAM)*: {{OLLAMA_NUM_PARALLEL=2-4}}
+
+h4. Verify Configuration
+
+After restarting Ollama, check the setting in the server logs. When you run {{ollama serve}}, look for:
+
+{code}
+OLLAMA_NUM_PARALLEL:4
+{code}
+
+Or check programmatically:
+
+*Windows:*
+{code:powershell}
+[System.Environment]::GetEnvironmentVariable('OLLAMA_NUM_PARALLEL', 'Machine')
+{code}
+
+*Linux/Mac:*
+{code}
+echo $OLLAMA_NUM_PARALLEL
+{code}
+
+----
+
+h2. Initial Setup
+
+h3. Step 1: Navigate to the Project Directory
+
+Open your terminal/command prompt and navigate to the project folder:
+
+*Windows:*
+{code}
+cd C:\Users\chris\OneDrive\Documents\Cursor\Ollama Testing
+{code}
+
+*Linux/Mac:*
+{code}
+cd "/path/to/Ollama Testing"
+{code}
+
+h3. Step 2: Install Python Dependencies
+
+Install the required Python package (only {{requests}} is needed):
+
+{code}
+pip install -r requirements.txt
+{code}
+
+*Expected Output:*
+{code}
+Collecting requests>=2.31.0
+...
+Successfully installed requests-2.31.0
+{code}
+
+----
+
+h2. ⚠️ CRITICAL: Set OLLAMA_NUM_PARALLEL Before Testing
+
+*Before running any tests*, you MUST configure {{OLLAMA_NUM_PARALLEL}} to match your testing needs. Skipping this step will cause timeout cascades and test failures.
+
+h3. Why This Matters
+
+* *Default ({{OLLAMA_NUM_PARALLEL=1}})*: Ollama processes only 1 request at a time
+** High-concurrency tests (50+ parallel requests) will timeout
+** After ~400 requests, the system enters an unrecoverable failure state
+** *This was the root cause of your cascading failures!*
+
+* *Recommended ({{OLLAMA_NUM_PARALLEL=50}})*: Handles 50 concurrent requests
+** Supports high-concurrency testing
+** Prevents queue overflow and timeout cascades
+** Required for tests with {{--parallel 20}} or higher
+
+h3. Quick Decision Guide
+
+*Choose based on your test parameters:*
+
+|| Test Configuration || Recommended Setting || Command ||
+| {{--parallel 4}} or less | {{OLLAMA_NUM_PARALLEL=4}} | Small-scale testing |
+| {{--parallel 5-20}} | {{OLLAMA_NUM_PARALLEL=20}} | Medium testing |
+| {{--parallel 50-200}} | {{OLLAMA_NUM_PARALLEL=50}} | Large-scale testing |
+| Production server | {{OLLAMA_NUM_PARALLEL=10-20}} | Balance performance/resources |
+
+h3. How to Set It
+
+h4. Scenario 1: Ollama is NOT Currently Running (Easiest)
+
+*Windows (PowerShell as Administrator):*
+
+# Right-click Start → *Windows PowerShell (Admin)*
+# Run:
+{code:powershell}
+[System.Environment]::SetEnvironmentVariable('OLLAMA_NUM_PARALLEL', '50', 'Machine')
+{code}
+3. Start Ollama (from Start menu or run {{ollama serve}})
+
+*Linux/Mac:*
+
+# Add to your shell profile ({{~/.bashrc}}, {{~/.zshrc}}, or {{~/.profile}}):
+{code}
+export OLLAMA_NUM_PARALLEL=50
+{code}
+2. Reload your shell:
+{code}
+source ~/.bashrc  # or ~/.zshrc
+{code}
+3. Start Ollama:
+{code}
+ollama serve
+{code}
+
+h4. Scenario 2: Ollama IS Currently Running (Need to Restart)
+
+*Windows:*
+
+# *Set the variable* (PowerShell as Admin):
+{code:powershell}
+[System.Environment]::SetEnvironmentVariable('OLLAMA_NUM_PARALLEL', '50', 'Machine')
+{code}
+
+2. *Kill all Ollama processes:*
+{code}
+taskkill /F /IM ollama.exe
+{code}
+
+3. *Restart Ollama* (one of these methods):
+* *Option A:* Start Ollama from Start menu (recommended)
+* *Option B:* Run in command prompt:
+{code}
+ollama serve
+{code}
+
+*Linux/Mac:*
+
+# *Set the variable:*
+{code}
+export OLLAMA_NUM_PARALLEL=50
+echo 'export OLLAMA_NUM_PARALLEL=50' >> ~/.bashrc
+source ~/.bashrc
+{code}
+
+2. *Kill Ollama:*
+{code}
+pkill ollama
+{code}
+
+3. *Restart Ollama:*
+{code}
+ollama serve
+{code}
+
+h3. Verify Configuration
+
+After setting and restarting, verify it worked:
+
+*Method 1: Check Environment Variable*
+
+Windows (PowerShell):
+{code:powershell}
+[System.Environment]::GetEnvironmentVariable('OLLAMA_NUM_PARALLEL', 'Machine')
+{code}
+
+Linux/Mac:
+{code}
+echo $OLLAMA_NUM_PARALLEL
+{code}
+
+Expected output: {{50}} (or whatever you set)
+
+*Method 2: Check Ollama Server Logs*
+
+When Ollama starts, look for this line in the logs:
+{code}
+OLLAMA_NUM_PARALLEL:50
+{code}
+
+*Method 3: Run a Quick Test*
+
+{code}
+python ollama_config_tester.py --model TinyLlama:latest --total 20 --parallel 20
+{code}
+
+If all 20 requests succeed with "Estimated parallelism: ~18-20", you're configured correctly!
+
+h3. Common Issues
+
+*Issue: "I set the variable but tests still fail"*
+* Solution: You forgot to restart Ollama! Environment variables only take effect when the process starts.
+
+*Issue: "tasklist shows multiple ollama.exe processes"*
+* Solution: Kill them all and restart cleanly:
+{code}
+taskkill /F /IM ollama.exe
+ollama serve
+{code}
+
+*Issue: "Variable shows correct value but server logs show OLLAMA_NUM_PARALLEL:1"*
+* Solution: You set it in your user environment but Ollama is running as a service. Set it as a system variable (use {{/M}} flag with {{setx}} or {{'Machine'}} with PowerShell).
+
+----
+
+h2. Method 1: Quick Start (Recommended for First-Time Users)
+
+This is the easiest way to run the tests using the provided convenience scripts.
+
+⚠️ *IMPORTANT:* Make sure you've set {{OLLAMA_NUM_PARALLEL}} (see section above) before running these tests!
+
+h3. Windows Users
+
+h4. Step 1: Open Command Prompt
+* Press {{Win + R}}
+* Type {{cmd}} and press Enter
+
+h4. Step 2: Navigate to Project Directory
+{code}
+cd C:\Users\chris\OneDrive\Documents\Cursor\Ollama Testing
+{code}
+
+h4. Step 3: Run the Test Script
+{code}
+run_test.bat
+{code}
+
+This will automatically:
+* Check for dependencies
+* Install them if needed
+* Run the behavioral test on your local Ollama instance
+
+*What you'll see:*
+{code}
+============================================================
+  Ollama Configuration Behavioral Test Suite
+============================================================
+
+✓ Connected to Ollama server (Version: 0.1.17)
+✓ Found 2 available model(s): llama2, mistral
+...
+{code}
+
+h3. Linux/Mac Users
+
+h4. Step 1: Open Terminal
+* Mac: {{Cmd + Space}}, type "Terminal"
+* Linux: {{Ctrl + Alt + T}}
+
+h4. Step 2: Navigate to Project Directory
+{code}
+cd "/path/to/Ollama Testing"
+{code}
+
+h4. Step 3: Make Script Executable (First Time Only)
+{code}
+chmod +x run_test.sh
+{code}
+
+h4. Step 4: Run the Test Script
+{code}
+./run_test.sh
+{code}
+
+----
+
+h2. Method 2: Running Tests Directly with Python
+
+This method gives you more control over the test parameters.
+
+⚠️ *PREREQUISITE:* Ensure you've set {{OLLAMA_NUM_PARALLEL}} appropriately (see [Critical Configuration|#critical-set-ollama-num-parallel-before-testing] section above) BEFORE running these tests!
+
+h3. Option A: Behavioral Test (Recommended)
+
+This test actively probes your Ollama server to estimate configuration values.
+
+h4. Step 1: Run the Behavioral Tester
+
+*Interactive Mode (Recommended for First-Time Users):*
+{code}
+python ollama_config_tester.py
+{code}
+
+The test will guide you through three interactive selections:
+
+*1. Model Selection:*
+{code}
+======================================================================
+  Available Models
+======================================================================
+
+  1. mistral:latest
+  2. TinyLlama:latest
+  3. wizardlm2:7b
+  4. phi3:mini
+  5. llama3:latest
+  6. gemma3:4b
+
+======================================================================
+
+Select a model to test (1-6):
+{code}
+
+*2. Total Requests Configuration:*
+{code}
+======================================================================
+  Test Configuration
+======================================================================
+
+How many total test requests to send? (default: 5): 10
+{code}
+
+*3. Parallel Requests Configuration:*
+{code}
+How many requests in parallel? (1-10, default: 5): 2
+{code}
+
+The test will show you the configuration before starting:
+{code}
+======================================================================
+✓ Test Configuration:
+======================================================================
+  Total requests: 10
+  Parallel at once: 2
+  Batches: 5
+======================================================================
+{code}
+
+*Command-Line Configuration:*
+
+You can also specify everything via command line to skip the interactive prompts:
+
+*Specify model only (will still prompt for test configuration):*
+{code}
+python ollama_config_tester.py --model mistral:latest
+{code}
+
+*Full command-line configuration:*
+{code}
+python ollama_config_tester.py --model phi3:mini --total 10 --parallel 2
+{code}
+
+This will:
+* Test the {{phi3:mini}} model
+* Send 10 total requests
+* Run 2 requests in parallel at a time
+* Execute in 5 batches
+* Show what OLLAMA_NUM_PARALLEL is detected to be
+
+*More examples:*
+{code}
+# Quick test: 4 requests, all in parallel
+python ollama_config_tester.py --model llama3:latest --total 4 --parallel 4
+
+# Stress test: 20 requests, 5 at a time
+python ollama_config_tester.py --model mistral:latest --total 20 --parallel 5
+
+# Sequential test: 10 requests, 1 at a time
+python ollama_config_tester.py --model phi3:mini --total 10 --parallel 1
+{code}
+
+h4. Step 2: Watch the Output
+
+The test will:
+# *Connect to Ollama* and show the version
+# *List available models* and let you choose one
+# *Test parallel request handling* by sending simultaneous requests to your chosen model
+# *Measure Time To First Token (TTFT)* for realistic user experience
+# *Show estimates* for {{OLLAMA_NUM_PARALLEL}}
+
+h4. Step 3: Review the Results
+
+At the end, you'll see a summary showing what OLLAMA_NUM_PARALLEL is detected to be:
+
+{code}
+======================================================================
+  Configuration Summary
+======================================================================
+
+  Tested Model: phi3:mini
+  Total Requests: 10
+  Parallel at Once: 2
+
+  Server Configuration:
+  OLLAMA_NUM_PARALLEL (detected): ~2
+
+======================================================================
+{code}
+
+The detected value is based on analyzing how the server handled the parallel requests.
+
+h3. Option B: Basic API Query Test
+
+This test only queries the Ollama API without running behavioral tests.
+
+{code}
+python ollama_test_harness.py
+{code}
+
+*When to use this:*
+* Quick connectivity check
+* View available models
+* See currently running models
+* You don't want to send test requests
+
+h3. Testing a Remote Ollama Server
+
+If your Ollama instance is on a different machine:
+
+{code}
+python ollama_config_tester.py --url http://192.168.1.100:11434
+{code}
+
+Or with the runner script:
+
+*Windows:*
+{code}
+run_test.bat behavioral http://192.168.1.100:11434
+{code}
+
+*Linux/Mac:*
+{code}
+./run_test.sh behavioral http://192.168.1.100:11434
+{code}
+
+h3. Adjusting Test Parameters
+
+*Choose a specific model to test:*
+
+{code}
+python ollama_config_tester.py --model llama3:latest
+{code}
+
+*Set total and parallel requests:*
+
+{code}
+python ollama_config_tester.py --total 10 --parallel 2
+{code}
+
+This will send 10 total requests, 2 at a time (5 batches).
+
+*Combine all options:*
+
+{code}
+python ollama_config_tester.py --model phi3:mini --total 8 --parallel 4
+{code}
+
+*Understanding the parameters:*
+* {{--total}} (or {{--total-requests}}): Total number of requests to send
+* {{--parallel}} (or {{--parallel-requests}}): How many run simultaneously
+* {{--model}}: Which model to test
+* {{--url}}: Server URL (default: http://localhost:11434)
+
+----
+
+h2. Method 3: Configuration-Based Testing
+
+⚠️ *PREREQUISITE:* Ensure you've set {{OLLAMA_NUM_PARALLEL}} appropriately (see [Critical Configuration|#critical-set-ollama-num-parallel-before-testing] section above) BEFORE running these tests!
+
+This method is best for:
+* Repeated testing with the same settings
+* Validating expected configuration values
+* CI/CD integration
+
+h3. Step 1: Create Your Configuration File
+
+Copy the example configuration:
+
+*Windows:*
+{code}
+copy config.json.example config.json
+{code}
+
+*Linux/Mac:*
+{code}
+cp config.json.example config.json
+{code}
+
+h3. Step 2: Edit the Configuration
+
+Open {{config.json}} in your text editor:
+
+{code:json}
+{
+  "ollama": {
+    "base_url": "http://localhost:11434",
+    "timeout": 30,
+    "description": "Default Ollama instance"
+  },
+  "test_settings": {
+    "parallel_requests": 5,
+    "request_timeout": 30,
+    "test_models": ["llama2", "mistral"],
+    "description": "Configuration for behavioral testing"
+  },
+  "expected_config": {
+    "OLLAMA_NUM_PARALLEL": 1,
+    "OLLAMA_MAX_LOADED_MODELS": 1,
+    "description": "Expected configuration values for validation"
+  }
+}
+{code}
+
+*Customize:*
+* {{base_url}}: Change if Ollama is on a different server
+* {{parallel_requests}}: Number of simultaneous requests to test
+* {{test_models}}: List the models you want to test with
+* {{expected_config}}: Set what you expect the configuration to be
+
+h3. Step 3: Run Tests with Configuration
+
+{code}
+python run_with_config.py
+{code}
+
+The tool will:
+# Load your configuration
+# Run the tests
+# Compare actual results with expected values
+# Report any discrepancies
+
+----
+
+h2. Understanding Your Results
+
+h3. Parallel Request Test Results
+
+*What you'll see:*
+{code}
+Testing Parallel Request Handling (OLLAMA_NUM_PARALLEL)
+============================================================
+Model: phi3:mini
+Total requests: 6
+Parallel at once: 2
+Measuring Time To First Token (TTFT) - simulating real user experience
+
+--- Batch 1/3 (2 requests) ---
+  ✓ Request 0: Started 14:30:15.234 → Ended 14:30:17.484 (2.25s TTFT)
+  ✓ Request 1: Started 14:30:15.237 → Ended 14:30:17.517 (2.28s TTFT)
+  Batch time: 2.28s
+
+--- Batch 2/3 (2 requests) ---
+  ✓ Request 2: Started 14:30:17.520 → Ended 14:30:19.610 (2.09s TTFT)
+  ✓ Request 3: Started 14:30:17.522 → Ended 14:30:19.702 (2.18s TTFT)
+  Batch time: 2.18s
+
+--- Batch 3/3 (2 requests) ---
+  ✓ Request 4: Started 14:30:19.706 → Ended 14:30:21.836 (2.13s TTFT)
+  ✓ Request 5: Started 14:30:19.708 → Ended 14:30:21.958 (2.25s TTFT)
+  Batch time: 2.25s
+
+============================================================
+Overall Results:
+============================================================
+  Total time: 6.72s
+  Successful requests: 6/6
+  Average Time To First Token (TTFT): 2.20s
+  (Time from hitting enter to seeing first response)
+
+  Estimated parallelism: ~2.0
+  (If value is close to 2, requests ran in parallel)
+  (If value is close to 1, requests ran sequentially)
+{code}
+
+*Understanding the Timestamps:*
+
+Notice the start times in each batch:
+* Request 0: Started at {{14:30:15.234}}
+* Request 1: Started at {{14:30:15.237}} (only 3ms later!)
+
+This *proves* the requests are running in parallel - they started almost simultaneously!
+
+*What is Time To First Token (TTFT)?*
+
+TTFT measures the time from when you hit enter on your question to when the console starts showing you the response - just like real usage! This is much faster and more accurate than waiting for the complete response, making the tests:
+* ✅ *Faster* - Usually under 1 second instead of 3-5 seconds per request
+* ✅ *More realistic* - Simulates actual user experience
+* ✅ *More accurate* - Measures perceived responsiveness, not generation speed
+
+*How to interpret:*
+
+|| Estimated Parallelism || What It Means || Likely OLLAMA_NUM_PARALLEL ||
+| Close to number of requests (e.g., ~4.9 out of 5) | Requests processed in parallel | ≥ 5 |
+| Around 2-3 (out of 5 requests) | Partial parallelism | 2-3 |
+| Close to 1 | Sequential processing | 1 (default) |
+
+h3. Max Loaded Models Test Results
+
+*What you'll see:*
+{code}
+Testing Maximum Loaded Models (OLLAMA_MAX_LOADED_MODELS)
+============================================================
+Loading model 1: llama2
+  ✓ Model loaded successfully (2.34s)
+  Running models: 1
+  Models: llama2
+
+Loading model 2: mistral
+  ✓ Model loaded successfully (1.89s)
+  Running models: 2
+  Models: llama2, mistral
+
+Loading model 3: codellama
+  ✓ Model loaded successfully (2.01s)
+  Running models: 2
+  Models: mistral, codellama
+
+Analysis:
+  Maximum models observed running simultaneously: 2
+  This suggests OLLAMA_MAX_LOADED_MODELS might be: 2
+{code}
+
+*How to interpret:*
+
+* *Running models count stays constant* = You've hit the limit
+* In the example above, even after loading 3 models, only 2 remain loaded
+* The oldest model (llama2) was unloaded when the 3rd model was loaded
+* *Result:* {{OLLAMA_MAX_LOADED_MODELS = 2}}
+
+h3. JSON Output
+
+At the end of each test, you'll see complete results in JSON format:
+
+{code:json}
+{
+  "version": "0.1.17",
+  "available_models": ["llama2", "mistral"],
+  "parallel_test": {
+    "total_time": 2.45,
+    "avg_request_time": 2.38,
+    "successful_requests": 5,
+    "total_requests": 5,
+    "estimated_parallel": 4.9
+  },
+  "max_models_test": {
+    "max_observed": 2,
+    "estimated_max_loaded_models": 2,
+    "history": [...]
+  }
+}
+{code}
+
+This JSON can be:
+* Saved to a file for records
+* Parsed by other tools
+* Used in automated testing pipelines
+
+----
+
+h2. Advanced Usage
+
+h3. Running Example Scripts
+
+View programmatic usage examples:
+
+{code}
+python example_usage.py
+{code}
+
+Run specific examples:
+
+{code}
+python example_usage.py 1  # Basic query example
+python example_usage.py 2  # Behavioral test example
+python example_usage.py 3  # Custom workflow example
+{code}
+
+h3. Using the Runner Script Options
+
+The {{run_test.bat}} and {{run_test.sh}} scripts support multiple modes:
+
+*Run basic API query:*
+{code}
+run_test.bat basic           # Windows
+./run_test.sh basic          # Linux/Mac
+{code}
+
+*Run behavioral test (default):*
+{code}
+run_test.bat behavioral      # Windows
+./run_test.sh behavioral     # Linux/Mac
+{code}
+
+*Run with remote server:*
+{code}
+run_test.bat behavioral http://remote-server:11434      # Windows
+./run_test.sh behavioral http://remote-server:11434     # Linux/Mac
+{code}
+
+*Run examples:*
+{code}
+run_test.bat example         # Windows
+./run_test.sh example        # Linux/Mac
+{code}
+
+h3. Integrating into Your Own Code
+
+You can import the test harness classes into your own Python scripts:
+
+{code:python}
+from ollama_config_tester import OllamaConfigTester
+
+# Create tester instance
+tester = OllamaConfigTester("http://localhost:11434")
+
+# Run full test suite
+tester.run_full_test(num_parallel_requests=5)
+
+# Access results
+print(tester.results)
+{code}
+
+See {{example_usage.py}} for more integration examples.
+
+----
+
+h2. Troubleshooting
+
+h3. Problem: Tests Timing Out / Most Requests Fail After ~400 Requests
+
+*Symptoms:*
+* First few batches succeed (✓ 100 requests successful)
+* Later batches suddenly fail (✗ 99 timeouts at ~32 seconds)
+* Only 1-2 requests per batch succeed
+* Consistent failure at same point (e.g., Batch 5)
+
+*Root Cause:*
+
+This happens due to *TWO issues* that often occur together:
+
+# *{{OLLAMA_NUM_PARALLEL=1}} (Default)*: Only processes 1 request at a time
+* With 100 parallel requests, 99 wait in queue
+* Queue builds up faster than it can drain
+* Requests timeout after 30 seconds waiting
+
+# *Connection Leak* (Fixed in latest version): Earlier versions didn't properly close streaming connections
+
+*Solution:*
+
+*Step 1: Increase OLLAMA_NUM_PARALLEL (REQUIRED)*
+
+*Windows (PowerShell as Administrator):*
+{code:powershell}
+[System.Environment]::SetEnvironmentVariable('OLLAMA_NUM_PARALLEL', '4', 'Machine')
+{code}
+
+*Linux/Mac:*
+{code}
+export OLLAMA_NUM_PARALLEL=4
+echo 'export OLLAMA_NUM_PARALLEL=4' >> ~/.bashrc  # Make it permanent
+{code}
+
+*Step 2: Restart Ollama*
+
+*Windows:*
+{code}
+taskkill /F /IM ollama.exe
+ollama serve
+{code}
+
+*Linux/Mac:*
+{code}
+pkill ollama
+ollama serve
+{code}
+
+*Step 3: Verify Configuration*
+
+When Ollama starts, check the logs for:
+{code}
+OLLAMA_NUM_PARALLEL:4
+{code}
+
+*Step 4: Update Test Script (if using old version)*
+
+Ensure you're using the latest {{ollama_config_tester.py}} which includes connection leak fixes. See {{CONNECTION_LEAK_FIX.md}} for technical details.
+
+*Expected Results After Fix:*
+* All batches complete successfully
+* Consistent performance across all batches
+* No timeout cascades
+
+----
+
+h3. Problem: "Failed to connect to Ollama server"
+
+*Solution:*
+
+# *Check if Ollama is running:*
+{code}
+curl http://localhost:11434/api/version
+{code}
+
+2. *Start Ollama if it's not running:*
+* Windows: Launch Ollama from Start menu
+* Linux/Mac: Run {{ollama serve}} in a terminal
+
+3. *Check the port:*
+* Default is 11434
+* If you changed it, specify with {{--url http://localhost:YOUR_PORT}}
+
+h3. Problem: "No models available for testing"
+
+*Solution:*
+
+Install at least one model:
+{code}
+ollama pull llama2
+{code}
+
+Verify it's installed:
+{code}
+ollama list
+{code}
+
+h3. Problem: "Need at least 2 models to test OLLAMA_MAX_LOADED_MODELS"
+
+*Solution:*
+
+This warning appears when you only have one model. The test can still run, but the max loaded models test will be skipped.
+
+To get full test results, install a second model:
+{code}
+ollama pull mistral
+{code}
+
+h3. Problem: Requests are timing out
+
+*Solution:*
+
+# *Increase timeout in code:*
+Edit the test script and increase timeout values
+
+2. *Or use smaller models:*
+Smaller models respond faster. Try:
+{code}
+ollama pull phi
+{code}
+
+3. *Check server resources:*
+Ollama needs sufficient RAM/VRAM. Close other applications.
+
+h3. Problem: "ModuleNotFoundError: No module named 'requests'"
+
+*Solution:*
+
+Install dependencies:
+{code}
+pip install -r requirements.txt
+{code}
+
+Or install directly:
+{code}
+pip install requests
+{code}
+
+h3. Problem: Permission denied on {{run_test.sh}} (Linux/Mac)
+
+*Solution:*
+
+Make the script executable:
+{code}
+chmod +x run_test.sh
+{code}
+
+h3. Problem: Results don't match expectations
+
+*Possible reasons:*
+
+# *Server under load:* Other requests might be interfering
+# *Model loading times vary:* Large models take longer to load
+# *Network latency:* For remote servers, network delays affect timing
+# *Caching effects:* First model load is slower than subsequent loads
+
+*Try:*
+* Run the test multiple times
+* Close other applications using Ollama
+* Use models of similar size for consistent results
+
+----
+
+h2. Quick Reference Commands
+
+h3. First Time Setup
+{code}
+# Install dependencies
+pip install -r requirements.txt
+
+# Make scripts executable (Linux/Mac only)
+chmod +x run_test.sh
+
+# Install test models
+ollama pull llama2
+ollama pull mistral
+{code}
+
+h3. Running Tests
+
+{code}
+# Quickest method - use runner script
+run_test.bat              # Windows
+./run_test.sh             # Linux/Mac
+
+# Interactive mode - prompts for everything (RECOMMENDED)
+python ollama_config_tester.py
+
+# Specify model only (still prompts for test config)
+python ollama_config_tester.py --model mistral:latest
+
+# Full command-line config
+python ollama_config_tester.py --model phi3:mini --total 10 --parallel 2
+
+# Quick test - 4 requests all in parallel
+python ollama_config_tester.py --model llama3:latest --total 4 --parallel 4
+
+# Test remote server
+python ollama_config_tester.py --url http://remote-host:11434 --model llama3:latest --total 5 --parallel 2
+
+# Configuration-based testing
+cp config.json.example config.json
+# Edit config.json with your settings
+python run_with_config.py
+{code}
+
+h3. Checking Ollama Status
+
+{code}
+# Check version
+curl http://localhost:11434/api/version
+
+# List installed models
+ollama list
+
+# See running models
+curl http://localhost:11434/api/ps
+{code}
+
+----
+
+h2. Next Steps
+
+After successfully running the tests:
+
+# *Document your configuration:* Save the JSON output for your records
+# *Adjust Ollama settings:* Based on the results, you may want to change {{OLLAMA_NUM_PARALLEL}} or {{OLLAMA_MAX_LOADED_MODELS}} on your server
+# *Automate testing:* Add to your CI/CD pipeline using {{run_with_config.py}}
+# *Monitor regularly:* Run tests after configuration changes to verify behavior
+
+----
+
+h2. Additional Resources
+
+* *Main Documentation:* See {{README.md}} for complete feature list
+* *Quick Start:* See {{QUICKSTART.md}} for condensed instructions
+* *Project Overview:* See {{PROJECT_SUMMARY.md}} for high-level architecture
+* *Code Examples:* See {{example_usage.py}} for integration patterns
+
+----
+
+h2. Need Help?
+
+If you encounter issues not covered in this guide:
+
+# Check the Ollama documentation: [ollama.ai/docs|https://ollama.ai]
+# Review the project files for additional details
+# Check that all prerequisites are met
+# Try running with verbose output or debug mode
+
+----
+
+*Happy Testing!* 🚀
+
+_Last Updated: October 2024_
+

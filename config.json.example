@@ -1,0 +1,19 @@
+{
+  "ollama": {
+    "base_url": "http://localhost:11434",
+    "timeout": 30,
+    "description": "Default Ollama instance"
+  },
+  "test_settings": {
+    "parallel_requests": 5,
+    "request_timeout": 30,
+    "test_models": ["llama2", "mistral"],
+    "description": "Configuration for behavioral testing"
+  },
+  "expected_config": {
+    "OLLAMA_NUM_PARALLEL": 1,
+    "OLLAMA_MAX_LOADED_MODELS": 1,
+    "description": "Expected configuration values for validation"
+  }
+}
+
